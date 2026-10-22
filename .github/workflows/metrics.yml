@@ -1,0 +1,112 @@
+name: Code Metrics & Quality Analysis
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    - cron: '0 0 * * 1' # Каждый понедельник в 00:00 UTC
+
+# Даем права на чтение PR и Actions для сбора метрик
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  collect-metrics:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.3'
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # ---------------------------------------------------------
+      # МЕТРИКА 1: Количество ошибок и предупреждений линтера
+      # ---------------------------------------------------------
+      - name: "Metric 1: Linter Errors & Warnings"
+        continue-on-error: true
+        run: |
+          echo "## Метрика 1: Линтер" >> $GITHUB_STEP_SUMMARY
+          flutter analyze --no-pub > analyze_output.txt 2>&1 || true
+          ISSUES=$(grep -E "error|warning|info" analyze_output.txt | wc -l || true)
+          echo "Найдено проблем: $ISSUES" >> $GITHUB_STEP_SUMMARY
+
+      # ---------------------------------------------------------
+      # МЕТРИКА 2: Количество пройденных и упавших тестов
+      # ---------------------------------------------------------
+      - name: "Metric 2: Passed & Failed Tests"
+        continue-on-error: true
+        run: |
+          echo "## Метрика 2: Результаты тестов" >> $GITHUB_STEP_SUMMARY
+          flutter test > test_output.txt 2>&1 || true
+          PASSED=$(grep -o '[0-9]* tests passed' test_output.txt | awk '{print $1}' || echo 0)
+          FAILED=$(grep -o '[0-9]* tests failed' test_output.txt | awk '{print $1}' || echo 0)
+          
+          echo "Пройдено тестов: ${PASSED:-0}" >> $GITHUB_STEP_SUMMARY
+          echo "Упало тестов: ${FAILED:-0}" >> $GITHUB_STEP_SUMMARY
+
+      # ---------------------------------------------------------
+      # МЕТРИКА 3: Покрытие кода тестами (Test Coverage)
+      # ---------------------------------------------------------
+      - name: "Metric 3: Test Coverage"
+        continue-on-error: true
+        run: |
+          echo "## Метрика 3: Покрытие" >> $GITHUB_STEP_SUMMARY
+          flutter test --coverage > /dev/null 2>&1 || true
+          
+          if [ -f coverage/lcov.info ]; then
+            LINES_FOUND=$(grep -o 'LF:[0-9]*' coverage/lcov.info | cut -d':' -f2 | awk '{s+=$1} END {print s}')
+            LINES_HIT=$(grep -o 'LH:[0-9]*' coverage/lcov.info | cut -d':' -f2 | awk '{s+=$1} END {print s}')
+            
+            if [ "${LINES_FOUND:-0}" -gt 0 ]; then
+              COVERAGE=$(awk "BEGIN {printf \"%.2f\", (${LINES_HIT:-0}/${LINES_FOUND})*100}")
+              echo "Покрытие кода: $COVERAGE%" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "Покрытие кода: 0% (нет данных)" >> $GITHUB_STEP_SUMMARY
+            fi
+          else
+            echo "Файл покрытия не найден" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      # ---------------------------------------------------------
+      # МЕТРИКА 4: Частота коммитов (интенсивность работы)
+      # ---------------------------------------------------------
+      - name: "Metric 4: Commit Frequency"
+        continue-on-error: true
+        run: |
+          echo "## Метрика 4: Git-активность" >> $GITHUB_STEP_SUMMARY
+          COMMIT_COUNT=$(git log --since="30 days ago" --oneline | wc -l)
+          echo "Количество коммитов за 30 дней: $COMMIT_COUNT" >> $GITHUB_STEP_SUMMARY
+
+      # ---------------------------------------------------------
+      # МЕТРИКА 5: Доля успешных запусков пайплайнов
+      # ---------------------------------------------------------
+      - name: "Metric 6: Pipeline Success Rate"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "## Метрика 6: Успешность CI" >> $GITHUB_STEP_SUMMARY
+          RUNS_JSON=$(gh run list --limit 50 --json conclusion)
+          TOTAL_RUNS=$(echo "$RUNS_JSON" | jq 'length')
+          SUCCESS_RUNS=$(echo "$RUNS_JSON" | jq '[.[] | select(.conclusion == "success")] | length')
+          
+          if [ "$TOTAL_RUNS" -gt 0 ]; then
+            SUCCESS_RATE=$(awk "BEGIN {printf \"%.2f\", ($SUCCESS_RUNS/$TOTAL_RUNS)*100}")
+            echo "Доля успешных запусков (из последних 50): $SUCCESS_RATE%" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Нет данных о запусках" >> $GITHUB_STEP_SUMMARY
+          fi
