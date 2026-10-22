@@ -94,7 +94,7 @@ jobs:
       # ---------------------------------------------------------
       # МЕТРИКА 5: Доля успешных запусков пайплайнов
       # ---------------------------------------------------------
-      - name: "Metric 6: Pipeline Success Rate"
+      - name: "Metric 5: Pipeline Success Rate"
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
