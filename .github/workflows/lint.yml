@@ -1,0 +1,19 @@
+name: Lint
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.0' # укажите вашу версию
+          channel: 'stable'
+      - run: flutter pub get
+      - run: dart analyze # или flutter analyze
