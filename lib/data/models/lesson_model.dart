@@ -16,9 +16,9 @@ class LessonModel extends Lesson {
 
   factory LessonModel.fromMap(Map<String, dynamic> map) {
     return LessonModel(
-      id: map["id"] as int?,
-      weekNumber: map["week_number"] as int,
-      dayOfWeek: map["day_of_week"] as int,
+      id: map['id'] as int?,
+      weekNumber: map['week_number'] as int,
+      dayOfWeek: map['day_of_week'] as int,
       pairNumber: map['pair_number'] as int,
       group: map['group_name'] as String,
       nameOfLesson: map['name_of_lesson'] as String,
