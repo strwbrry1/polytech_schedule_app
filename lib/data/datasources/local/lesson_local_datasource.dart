@@ -3,8 +3,8 @@ import 'package:schedule_generator/data/models/lesson_model.dart';
 import 'package:sqflite/sqflite.dart';
 
 class LessonLocalDatasource {
-  static const String _dbName = "schedule.db";
-  static const String _tableName = "lessons";
+  static const String _dbName = 'schedule.db';
+  static const String _tableName = 'lessons';
   static const int _dbVersion = 1;
 
   Database? _database;
