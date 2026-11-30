@@ -1,35 +1,49 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_generator/core/constants/schedule_assets.dart';
+import 'package:schedule_generator/data/datasources/local/lesson_local_datasource.dart';
+import 'package:schedule_generator/data/repositories/lesson_repository_impl.dart';
 import 'package:schedule_generator/domain/entity/lesson.dart';
+import 'package:schedule_generator/domain/repositories/lesson_repository.dart';
 
-final scheduleProvider = FutureProvider<List<Lesson>>((ref) async {
-  // Временная заглушка для проверки UI
-  return [
-    Lesson(
-      weekNumber: 1,
-      dayOfWeek: 0,
-      pairNumber: 1,
-      group: 'ПИбд-43',
-      nameOfLesson: 'лек. Математика',
-      teacher: 'Иванов И.И.',
-      room: '301',
-    ),
-    Lesson(
-      weekNumber: 1,
-      dayOfWeek: 0,
-      pairNumber: 2,
-      group: 'ПИбд-43',
-      nameOfLesson: 'лаб. Программирование',
-      teacher: 'Петров П.П.',
-      room: '404',
-    ),
-    Lesson(
-      weekNumber: 1,
-      dayOfWeek: 2,
-      pairNumber: 1,
-      group: 'ПИбд-43',
-      nameOfLesson: 'пр. Физика',
-      teacher: 'Сидоров С.С.',
-      room: 'Лаб',
-    ),
-  ];
+final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+  final local = LessonLocalDataSource();
+  ref.onDispose(() {
+    local.close();
+  });
+  return LessonRepositoryImpl(localDataSource: local);
 });
+
+/// Занятия, которые экран читает из SQLite.
+///
+/// Первый запуск: база пустая, поэтому asset читается в строку, парсится
+/// и записывается. Следующие запуски идут в базу и файл больше не трогают.
+/// Кнопка обновления на экране вызывает [ScheduleNotifier.reloadFromAsset]
+/// и снова перезаписывает таблицу из того же JSON.
+class ScheduleNotifier extends AsyncNotifier<List<Lesson>> {
+  @override
+  Future<List<Lesson>> build() {
+    return _readCachedOrImport();
+  }
+
+  Future<void> reloadFromAsset() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(_importFromAsset);
+  }
+
+  Future<List<Lesson>> _readCachedOrImport() async {
+    final repository = ref.read(lessonRepositoryProvider);
+    final cached = await repository.getLessons();
+    if (cached.isNotEmpty) return cached;
+    return _importFromAsset();
+  }
+
+  Future<List<Lesson>> _importFromAsset() async {
+    final repository = ref.read(lessonRepositoryProvider);
+    final jsonString = await rootBundle.loadString(ScheduleAssets.sampleJson);
+    return repository.importJson(jsonString);
+  }
+}
+
+final scheduleProvider =
+    AsyncNotifierProvider<ScheduleNotifier, List<Lesson>>(ScheduleNotifier.new);

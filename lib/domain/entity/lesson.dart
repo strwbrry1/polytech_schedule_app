@@ -1,7 +1,8 @@
-// lib/domain/entity/lesson.dart
 class Lesson {
   final int weekNumber;
   final int dayOfWeek;
+
+  /// Номер пары с 1. В JSON это индекс в массиве `lessons` + 1
   final int pairNumber;
   final String group;
   final String nameOfLesson;

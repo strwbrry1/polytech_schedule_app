@@ -2,32 +2,44 @@ import 'package:path/path.dart';
 import 'package:schedule_generator/data/models/lesson_model.dart';
 import 'package:sqflite/sqflite.dart';
 
-class LessonLocalDatasource {
+/// Таблица занятий в `schedule.db`
+class LessonLocalDataSource {
   static const String _dbName = 'schedule.db';
   static const String _tableName = 'lessons';
   static const int _dbVersion = 1;
 
+  /// Полный путь к файлу базы. Если не задан, берётся каталог sqflite.
+  final String? databasePath;
+
+  LessonLocalDataSource({this.databasePath});
+
   Database? _database;
 
-  Future<Database> get database async {
-    if (_database != null && _database!.isOpen) return _database!;
-    _database = await _initDatabase();
-    return _database!;
+  /// Очередь операций. Два одновременных batch на одной базе
+  /// могут перемешать DELETE и INSERT.
+  Future<void> _pending = Future<void>.value();
+
+  Future<T> _sync<T>(Future<T> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
 
-  Future<Database> _initDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, _dbName);
+  Future<Database> _open() async {
+    final existing = _database;
+    if (existing != null && existing.isOpen) return existing;
 
-    return await openDatabase(
+    final path = databasePath ?? join(await getDatabasesPath(), _dbName);
+    final database = await openDatabase(
       path,
       version: _dbVersion,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+    _database = database;
+    return database;
   }
 
-  // Вызывается один раз при первом создании файла базы
   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE $_tableName (
@@ -43,65 +55,59 @@ class LessonLocalDatasource {
     ''');
   }
 
-  // Вызывается, когда вы поднимаете версию БД (_dbVersion).
-  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Пример на будущее:
-    // if (oldVersion < 2) {
-    //   await db.execute('ALTER TABLE $_tableName ADD COLUMN note TEXT');
-    // }
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {}
+
+  /// Полная замена расписания. Старые строки удаляются в той же транзакции,
+  /// поэтому при ошибке вставки база не остаётся пустой.
+  Future<void> saveLessons(List<LessonModel> lessons) {
+    return _sync(() async {
+      final db = await _open();
+      final batch = db.batch();
+      batch.delete(_tableName);
+
+      for (final lesson in lessons) {
+        batch.insert(
+          _tableName,
+          lesson.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      await batch.commit(noResult: true);
+    });
   }
 
-  /// Сохранить список занятий. Использует batch для скорости
-  /// и предварительно очищает таблицу, чтобы не дублировать данные.
-  Future<void> saveLessons(List<LessonModel> lessons) async {
-    final db = await database;
-    final batch = db.batch();
-
-    // Полная перезапись: проще и надёжнее, чем вычислять diff
-    batch.delete(_tableName);
-
-    for (final lesson in lessons) {
-      batch.insert(
+  Future<List<LessonModel>> getLessons() {
+    return _sync(() async {
+      final db = await _open();
+      final maps = await db.query(
         _tableName,
-        lesson.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        orderBy: 'week_number, day_of_week, pair_number',
       );
-    }
-
-    await batch.commit(noResult: true);
+      return maps.map(LessonModel.fromMap).toList();
+    });
   }
 
-  /// Получить все занятия из БД
-  Future<List<LessonModel>> getLessons() async {
-    final db = await database;
-    final maps = await db.query(
-      _tableName,
-      orderBy: 'week_number, day_of_week, pair_number',
-    );
-
-    return maps.map((map) => LessonModel.fromMap(map)).toList();
+  Future<List<LessonModel>> getLessonsByWeek(int weekNumber) {
+    return _sync(() async {
+      final db = await _open();
+      final maps = await db.query(
+        _tableName,
+        where: 'week_number = ?',
+        whereArgs: [weekNumber],
+        orderBy: 'day_of_week, pair_number',
+      );
+      return maps.map(LessonModel.fromMap).toList();
+    });
   }
 
-  /// Получить занятия конкретной недели
-  Future<List<LessonModel>> getLessonsByWeek(int weekNumber) async {
-    final db = await database;
-    final maps = await db.query(
-      _tableName,
-      where: 'week_number = ?',
-      whereArgs: [weekNumber],
-      orderBy: 'day_of_week, pair_number',
-    );
-
-    return maps.map((map) => LessonModel.fromMap(map)).toList();
+  Future<void> clearLessons() {
+    return _sync(() async {
+      final db = await _open();
+      await db.delete(_tableName);
+    });
   }
 
-  /// Удалить всё расписание (например, при выходе из аккаунта)
-  Future<void> clearLessons() async {
-    final db = await database;
-    await db.delete(_tableName);
-  }
-
-  /// Закрыть соединение с БД (вызывать, например, при dispose)
   Future<void> close() async {
     final db = _database;
     if (db != null && db.isOpen) {
