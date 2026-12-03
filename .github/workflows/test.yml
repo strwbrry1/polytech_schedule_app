@@ -1,4 +1,4 @@
-name: Test
+name: Flutter Tests & Reports
 
 on:
   push:
@@ -11,23 +11,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      
       - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.0' # Ваша версия
+          channel: 'stable'
+          
       - run: flutter pub get
-      - run: flutter test --coverage # Генерация отчета о покрытии
-      - uses: actions/upload-artifact@v4
+      
+      # 1. Запуск тестов с генерацией отчета для автотестов
+      - name: Run Tests with JSON Report
+        run: flutter test --machine > test_report.json
+        continue-on-error: true # Чтобы пайплайн не падал, если тесты упали (отчет все равно нужен)
+
+      # 2. Генерация отчета о покрытии
+      - name: Generate Coverage
+        run: flutter test --coverage
+        
+      # 3. Публикация результатов тестов в интерфейсе GitHub
+      - name: Publish Test Report
+        uses: dorny/test-reporter@v1
+        if: always() # Публиковать, даже если тесты упали
+        with:
+          name: Flutter Tests
+          path: test_report.json
+          reporter: flutter-json
+          
+      # 4. Загрузка артефакта с покрытием (если нужно смотреть локально)
+      - name: Upload Coverage Artifact
+        uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage/lcov.info
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-      - run: flutter pub get
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
