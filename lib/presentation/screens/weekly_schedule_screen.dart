@@ -36,6 +36,43 @@ class _WeeklyScheduleScreenState extends ConsumerState<WeeklyScheduleScreen> {
           title: const Text('Расписание'),
           actions: [
             IconButton(
+              icon: const Icon(Icons.search),
+              onPressed: () async {
+                // Открываем диалоговое окно для ввода
+                final query = await showDialog<String>(
+                  context: context,
+                  builder: (context) {
+                    String input = '';
+                    return AlertDialog(
+                      title: const Text('Поиск расписания'),
+                      content: TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Группа или преподаватель',
+                        ),
+                        onChanged: (value) => input = value,
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Отмена'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(context, input),
+                          child: const Text('Найти'),
+                        ),
+                      ],
+                    );
+                  },
+                );
+
+                if (query != null && query.isNotEmpty) {
+                  // Вызываем наш новый метод в провайдере
+                  ref.read(scheduleProvider.notifier).search(query);
+                }
+              },
+            ),
+            IconButton(
               tooltip: 'Снова прочитать JSON и перезаписать базу',
               onPressed: scheduleAsync.isLoading
                   ? null
