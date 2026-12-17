@@ -6,13 +6,24 @@ import 'package:schedule_generator/data/datasources/remote/lesson_remote_datasou
 import 'package:schedule_generator/data/repositories/lesson_repository_impl.dart';
 import 'package:schedule_generator/domain/entity/lesson.dart';
 import 'package:schedule_generator/domain/repositories/lesson_repository.dart';
+import 'package:schedule_generator/presentation/providers/settings_provider.dart';
 
-final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+final lessonLocalDataSourceProvider = Provider<LessonLocalDataSource>((ref) {
   final local = LessonLocalDataSource();
-  final remote = LessonRemoteDataSource();
+
   ref.onDispose(() {
     local.close();
   });
+
+  return local;
+});
+
+final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+  final settings = ref.watch(settingsProvider).requireValue;
+  final local = ref.watch(lessonLocalDataSourceProvider);
+
+  final remote = LessonRemoteDataSource(baseUrl: settings.serverUrl);
+
   return LessonRepositoryImpl(localDataSource: local, remoteDataSource: remote);
 });
 

@@ -1,12 +1,15 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:schedule_generator/domain/entity/app_settings.dart';
 
 class LessonRemoteDataSource {
   final Dio _dio;
 
-  LessonRemoteDataSource()
+  LessonRemoteDataSource({String baseUrl = AppSettings.defaultServerUrl})
     : _dio = Dio(
         BaseOptions(
-          baseUrl: 'http://192.168.1.5:5000/api',
+          baseUrl: baseUrl.replaceFirst(RegExp(r'/+$'), ''),
           connectTimeout: const Duration(seconds: 10),
         ),
       );
@@ -16,7 +19,13 @@ class LessonRemoteDataSource {
       '/schedule',
       queryParameters: {'query': query},
     );
-    // Возвращаем сырую строку JSON, чтобы её распарсил наш парсер
-    return response.data.toString();
+
+    final data = response.data;
+
+    if (data is String) {
+      return data;
+    }
+
+    return jsonEncode(data);
   }
 }

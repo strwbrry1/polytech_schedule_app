@@ -4,6 +4,7 @@ import 'package:schedule_generator/core/constants/week_days.dart';
 import 'package:schedule_generator/domain/entity/lesson.dart';
 import 'package:schedule_generator/presentation/providers/schedule_provider.dart';
 import 'package:schedule_generator/presentation/screens/lesson_details_screen.dart';
+import 'package:schedule_generator/presentation/screens/settings_screen.dart';
 import 'package:schedule_generator/presentation/widgets/lesson_card.dart';
 
 class WeeklyScheduleScreen extends ConsumerStatefulWidget {
@@ -78,6 +79,17 @@ class _WeeklyScheduleScreenState extends ConsumerState<WeeklyScheduleScreen> {
                   ? null
                   : () => ref.read(scheduleProvider.notifier).reloadFromAsset(),
               icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: 'Настройки',
+              icon: const Icon(Icons.settings),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                );
+              },
             ),
           ],
           bottom: PreferredSize(

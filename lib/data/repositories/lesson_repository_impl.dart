@@ -31,20 +31,15 @@ class LessonRepositoryImpl implements LessonRepository {
 
   @override
   Future<List<Lesson>> searchSchedule(String query) async {
-    // 1. Идем на Python-сервер
     final jsonString = await remoteDataSource.fetchScheduleJson(query);
 
-    // 2. Парсим
     final parsed = ScheduleJsonParser.parse(jsonString);
     if (parsed.isEmpty) {
       throw const ScheduleParseException('Сервер вернул пустое расписание');
     }
 
-    // 3. Очищаем старую базу (чтобы не смешивать группы) и сохраняем новую
-    await localDataSource.clearLessons();
     await localDataSource.saveLessons(parsed);
 
-    // 4. Возвращаем данные для UI
     return localDataSource.getLessons();
   }
 }
