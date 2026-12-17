@@ -6,6 +6,8 @@ import 'package:schedule_generator/presentation/providers/schedule_provider.dart
 import 'package:schedule_generator/presentation/screens/lesson_details_screen.dart';
 import 'package:schedule_generator/presentation/screens/settings_screen.dart';
 import 'package:schedule_generator/presentation/widgets/lesson_card.dart';
+import 'package:schedule_generator/data/exceptions/schedule_api_exception.dart';
+import 'package:schedule_generator/data/services/schedule_json_parser.dart';
 
 class WeeklyScheduleScreen extends ConsumerStatefulWidget {
   const WeeklyScheduleScreen({super.key});
@@ -18,6 +20,7 @@ class WeeklyScheduleScreen extends ConsumerStatefulWidget {
 class _WeeklyScheduleScreenState extends ConsumerState<WeeklyScheduleScreen> {
   /// Номер учебной недели из JSON
   int? _selectedWeek;
+  String? _lastSearchQuery;
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +70,10 @@ class _WeeklyScheduleScreenState extends ConsumerState<WeeklyScheduleScreen> {
                   },
                 );
 
-                if (query != null && query.isNotEmpty) {
-                  // Вызываем наш новый метод в провайдере
-                  ref.read(scheduleProvider.notifier).search(query);
+                if (query != null && query.trim().isNotEmpty) {
+                  _lastSearchQuery = query.trim();
+
+                  ref.read(scheduleProvider.notifier).search(_lastSearchQuery!);
                 }
               },
             ),
@@ -127,9 +131,16 @@ class _WeeklyScheduleScreenState extends ConsumerState<WeeklyScheduleScreen> {
         body: scheduleAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => _ScheduleError(
-            message: '$error',
-            onRetry: () =>
-                ref.read(scheduleProvider.notifier).reloadFromAsset(),
+            message: getScheduleErrorMessage(error),
+            onRetry: () {
+              final query = _lastSearchQuery;
+
+              if (query != null) {
+                ref.read(scheduleProvider.notifier).search(query);
+              } else {
+                ref.read(scheduleProvider.notifier).reloadFromAsset();
+              }
+            },
           ),
           data: (_) => TabBarView(
             children: [
@@ -221,4 +232,18 @@ class _ScheduleError extends StatelessWidget {
       ),
     );
   }
+}
+
+String getScheduleErrorMessage(Object error) {
+  if (error is ScheduleApiException) {
+    return error.message;
+  }
+
+  if (error is ScheduleParseException) {
+    return 'Сервер вернул данные в неправильном формате. '
+        'Не удалось обработать расписание.';
+  }
+
+  return 'Не удалось загрузить расписание. '
+      'Попробуйте ещё раз.';
 }
