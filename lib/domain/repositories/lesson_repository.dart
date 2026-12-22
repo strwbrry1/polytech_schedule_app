@@ -7,4 +7,7 @@ abstract class LessonRepository {
 
   /// Разобрать JSON-строку, заменить таблицу и вернуть чтение из базы.
   Future<List<Lesson>> importJson(String jsonString);
+
+  /// Поиск на удаленном сервере.
+  Future<List<Lesson>> searchSchedule(String query);
 }

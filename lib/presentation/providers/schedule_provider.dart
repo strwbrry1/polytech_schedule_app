@@ -2,16 +2,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_generator/core/constants/schedule_assets.dart';
 import 'package:schedule_generator/data/datasources/local/lesson_local_datasource.dart';
+import 'package:schedule_generator/data/datasources/remote/lesson_remote_datasource.dart';
 import 'package:schedule_generator/data/repositories/lesson_repository_impl.dart';
 import 'package:schedule_generator/domain/entity/lesson.dart';
 import 'package:schedule_generator/domain/repositories/lesson_repository.dart';
+import 'package:schedule_generator/presentation/providers/settings_provider.dart';
 
-final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+final lessonLocalDataSourceProvider = Provider<LessonLocalDataSource>((ref) {
   final local = LessonLocalDataSource();
+
   ref.onDispose(() {
     local.close();
   });
-  return LessonRepositoryImpl(localDataSource: local);
+
+  return local;
+});
+
+final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+  final settings = ref.watch(settingsProvider).requireValue;
+  final local = ref.watch(lessonLocalDataSourceProvider);
+
+  final remote = LessonRemoteDataSource(baseUrl: settings.serverUrl);
+
+  return LessonRepositoryImpl(localDataSource: local, remoteDataSource: remote);
 });
 
 /// Занятия, которые экран читает из SQLite.
@@ -24,6 +37,14 @@ class ScheduleNotifier extends AsyncNotifier<List<Lesson>> {
   @override
   Future<List<Lesson>> build() {
     return _readCachedOrImport();
+  }
+
+  Future<void> search(String query) async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final repository = ref.read(lessonRepositoryProvider);
+      return repository.searchSchedule(query);
+    });
   }
 
   Future<void> reloadFromAsset() async {
@@ -45,5 +66,6 @@ class ScheduleNotifier extends AsyncNotifier<List<Lesson>> {
   }
 }
 
-final scheduleProvider =
-    AsyncNotifierProvider<ScheduleNotifier, List<Lesson>>(ScheduleNotifier.new);
+final scheduleProvider = AsyncNotifierProvider<ScheduleNotifier, List<Lesson>>(
+  ScheduleNotifier.new,
+);
